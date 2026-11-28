@@ -84,8 +84,7 @@ All four run on every push and pull request, in GitHub Actions, and the terminal
 
 ## Roadmap
 
-- **Speech mode?**
-- **Android screensaver (Motorola).** Show the phrases as the phone's screensaver over a custom background image. A high-level plan, in order:
+- **Android screensaver (Motorola), built except backgrounds.** Show the phrases as the phone's screensaver over a custom background image. A high-level plan, in order:
   1. **Phrases to the phone.** The phone can't read the Mac's files, so the bot's D1 database becomes the phone's source: add a read-only, token-protected `/phrases` endpoint to the Worker, and have the terminal's `voz sync` push learned marks back so all four places stay in step.
   2. **Backgrounds from DeviantArt.** The existing Ruby DeviantArt code runs on the Mac (cron, in Docker) and uploads a few chosen images plus a small `backgrounds.json` to a Cloudflare R2 bucket through the Worker. The phone only downloads; it never scrapes. Check each artist's terms before reusing their art, and keep the credit text with the image.
   3. **The screensaver itself (built).** See [android/README.md](android/README.md). A `DreamService` hosts one `WebView` on a page bundled in the APK, reusing the Chrome new tab's logic and font. The app fetches `/phrases` itself, so the token never reaches the page. The background is a bundled placeholder until step 2 lands.
@@ -96,6 +95,13 @@ All four run on every push and pull request, in GitHub Actions, and the terminal
   2. **Extract with a vision model.** The Worker sends the image to Claude (Haiku, which can read images and is cheap) with a prompt asking for a JSON list of `{spanish, english}` pairs and nothing else. The Anthropic key is a Worker secret.
   3. **Reuse the confirm flow.** The bot replies with the pairs, you answer `yes`, and they join the rotation exactly like a typed `Bondi = Bus` does today. Nothing is saved unconfirmed, and the existing check that refuses hidden or control characters runs on every extracted phrase, because the model's output is untrusted.
   4. **Later, if wanted.** Drop screenshots from the Mac too (a `voz add-image` command), and tag these phrases as "Duolingo" so they can be filtered.
+- **Mac screensaver.** The same screen as the phone, as a macOS `.saver`. A high-level plan, in order:
+  1. **Reuse the page.** The phone's bundled HTML, JS and font already render the phrases, countdown, drift and dimming. A `.saver` is a bundle with a `ScreenSaverView` subclass (Swift) that hosts one `WKWebView` on that page, the way the Android `DreamService` hosts a `WebView`.
+  2. **Fetch natively.** The Swift side calls `/phrases` with `URLSession` and hands the JSON to the page, so the token stays out of the page. The last response is cached in the saver's container for offline starts.
+  3. **Build with Xcode's command-line tools.** `xcodebuild` (or `swiftc` plus a hand-made bundle) produces `VozLocal.saver`, copying the shared assets in as the Android Gradle build does. A `mac/bin/install` script copies it to `~/Library/Screen Savers/`, mirroring `android/bin/install`.
+  4. **Known snags to check early.** Recent macOS runs savers inside a sandboxed `legacyScreenSaver` host, so confirm that the outbound network call and `WKWebView` both work there before building more. Reloading a changed saver needs the host process restarted. The token lives in a preferences pane (`configureSheet`) or the Keychain, never in the bundle.
+  5. **Install.** Unsigned and local first. Sharing it would need Developer ID signing and notarisation, which is a later question.
+- **Speech mode?**
 
 ## Licence
 
